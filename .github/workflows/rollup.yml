@@ -146,6 +146,11 @@ on:
         required: false
         type: string
         default: chromium
+      browser-test-shards:
+        description: Parallel CI jobs, from 1 to 10, that split npm run test:browser with Playwright's --shard.
+        required: false
+        type: number
+        default: 1
       ci-timeout-minutes:
         description: Minutes the CI job may run before GitHub cancels it.
         required: false
@@ -387,6 +392,7 @@ jobs:
       run-test: ${{ inputs.run-test }}
       run-browser-test: ${{ inputs.run-browser-test }}
       playwright-browsers: ${{ inputs.playwright-browsers }}
+      browser-test-shards: ${{ inputs.browser-test-shards }}
       timeout-minutes: ${{ inputs.ci-timeout-minutes }}
       vite-public-environment: ${{ inputs.vite-public-environment }}
       shared-automation-repository: ${{ inputs.shared-automation-repository }}

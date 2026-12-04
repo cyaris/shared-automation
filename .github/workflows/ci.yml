@@ -68,6 +68,11 @@ on:
         required: false
         type: string
         default: chromium
+      browser-test-shards:
+        description: Parallel jobs, from 1 to 10, that split npm run test:browser with Playwright's --shard.
+        required: false
+        type: number
+        default: 1
       allowed-dispatch-actor:
         description: GitHub actor allowed to run this workflow from workflow_dispatch callers.
         required: false
@@ -90,9 +95,35 @@ permissions:
   contents: read
 
 jobs:
+  plan-browser-test-shards:
+    runs-on: ubuntu-latest
+    outputs:
+      shards: ${{ steps.plan.outputs.shards }}
+
+    steps:
+      - name: Plan browser-test shards
+        id: plan
+        env:
+          BROWSER_TEST_SHARDS: ${{ inputs['browser-test-shards'] }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$BROWSER_TEST_SHARDS" =~ ^([1-9]|10)$ ]]; then
+            printf "browser-test-shards must be a whole number from 1 to 10, not %s.\n" "$BROWSER_TEST_SHARDS" >&2
+            exit 1
+          fi
+
+          printf "shards=[%s]\n" "$(seq -s, 1 "$BROWSER_TEST_SHARDS")" >> "$GITHUB_OUTPUT"
+
   node-package-ci:
+    needs: plan-browser-test-shards
+    name: ${{ inputs['browser-test-shards'] > 1 && format('node-package-ci {0}/{1}', matrix.shard, inputs['browser-test-shards']) || 'node-package-ci' }}
     runs-on: ubuntu-latest
     timeout-minutes: ${{ inputs['timeout-minutes'] }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan-browser-test-shards.outputs.shards) }}
 
     steps:
       - name: Validate manual dispatcher
@@ -112,7 +143,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout shared automation
-        if: inputs.run-build && inputs.vite-public-environment != ''
+        if: inputs.run-build && inputs.vite-public-environment != '' && matrix.shard == 1
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: ${{ inputs.shared-automation-repository }}
@@ -222,27 +253,27 @@ jobs:
         run: npm ci
 
       - name: Check formatting
-        if: inputs.run-format
+        if: inputs.run-format && matrix.shard == 1
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm run format:check
 
       - name: Lint
-        if: inputs.run-lint
+        if: inputs.run-lint && matrix.shard == 1
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm run lint
 
       - name: Check package
-        if: inputs.run-check
+        if: inputs.run-check && matrix.shard == 1
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm run check
 
       - name: Run tests
-        if: inputs.run-test
+        if: inputs.run-test && matrix.shard == 1
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm test
 
       - name: Build
-        if: inputs.run-build
+        if: inputs.run-build && matrix.shard == 1
         env:
           VITE_ENVIRONMENT_PARSER: ${{ github.workspace }}/.shared-automation-parser/.github/scripts/parse-vite-environment.js
           VITE_PUBLIC_ENVIRONMENT: ${{ inputs.vite-public-environment }}
@@ -276,5 +307,15 @@ jobs:
 
       - name: Run browser tests
         if: inputs.run-browser-test
+        env:
+          BROWSER_TEST_SHARD: ${{ matrix.shard }}
+          BROWSER_TEST_SHARDS: ${{ inputs['browser-test-shards'] }}
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
-        run: npm run test:browser
+        run: |
+          set -euo pipefail
+
+          if [[ "$BROWSER_TEST_SHARDS" == 1 ]]; then
+            npm run test:browser
+          else
+            npm run test:browser -- "--shard=$BROWSER_TEST_SHARD/$BROWSER_TEST_SHARDS"
+          fi
