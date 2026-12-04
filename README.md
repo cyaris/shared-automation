@@ -314,6 +314,11 @@ share of the browser tests. With more than one shard, the jobs are named `node-p
 job succeeds only when every shard does. Sharding lowers wall time at the cost of each extra job repeating checkout,
 install, and the Playwright browser install.
 
+When `npm run test:browser` fails, the job uploads the caller's `playwright-report` and `test-results` folders as a
+`browser-test-results` artifact, kept for 7 days, so traces and test attachments from the failing run can be
+downloaded from its summary page. With more than one shard, each failing shard uploads its own
+`browser-test-results-<n>-of-<total>` artifact.
+
 Typical caller wrapper:
 
 ```yaml
