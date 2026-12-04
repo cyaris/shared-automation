@@ -321,13 +321,26 @@ jobs:
             npm run test:browser -- "--shard=$BROWSER_TEST_SHARD/$BROWSER_TEST_SHARDS"
           fi
 
+      # upload-artifact rejects a path with a `.` or `..` segment, such as the default working directory's.
+      - name: Resolve browser test results directory
+        id: browser-test-results
+        if: failure() && steps.browser-tests.outcome == 'failure'
+        env:
+          REPOSITORY_NAME: ${{ github.event.repository.name }}
+          WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+
+          directory="$(realpath --relative-to="$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE/$REPOSITORY_NAME/$WORKING_DIRECTORY")"
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+
       - name: Upload browser test results
         if: failure() && steps.browser-tests.outcome == 'failure'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ inputs['browser-test-shards'] > 1 && format('browser-test-results-{0}-of-{1}', matrix.shard, inputs['browser-test-shards']) || 'browser-test-results' }}
           path: |
-            ${{ github.event.repository.name }}/${{ inputs.working-directory }}/playwright-report
-            ${{ github.event.repository.name }}/${{ inputs.working-directory }}/test-results
+            ${{ steps.browser-test-results.outputs.directory }}/playwright-report
+            ${{ steps.browser-test-results.outputs.directory }}/test-results
           if-no-files-found: ignore
           retention-days: 7
