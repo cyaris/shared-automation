@@ -307,6 +307,13 @@ for the space-separated `playwright-browsers`, which default to `chromium`, then
 declares `@playwright/test` as a development dependency, and its `test:browser` script builds and serves whatever it
 tests, typically through its Playwright `webServer`.
 
+`browser-test-shards`, from `1` to `10` and defaulting to `1`, splits the browser tests across that many parallel jobs.
+Each job passes `--shard=<n>/<total>` to `npm run test:browser`, so the caller's script forwards extra arguments to
+Playwright. The first job also runs every other check and the build; the others install dependencies and run only their
+share of the browser tests. With more than one shard, the jobs are named `node-package-ci <n>/<total>`, and the caller's
+job succeeds only when every shard does. Sharding lowers wall time at the cost of each extra job repeating checkout,
+install, and the Playwright browser install.
+
 Typical caller wrapper:
 
 ```yaml
@@ -340,6 +347,7 @@ Important inputs:
 - `run-test` to run `npm test`, defaulting to `false`
 - `run-browser-test` to run `npm run test:browser` after the build, defaulting to `false`
 - `playwright-browsers`, defaulting to `chromium`, naming the space-separated browsers `run-browser-test` installs
+- `browser-test-shards`, from `1` to `10` and defaulting to `1`, splitting `run-browser-test` across parallel jobs
 - optional `local-dependency-repositories` entries as `owner/repo:path:ref`
 - optional `vite-public-environment` entries as `VITE_NAME=value`; values reach only `npm run build` and must be public
 - `shared-automation-repository` and `shared-automation-ref`, defaulting to `cyaris/shared-automation` on `main`, naming
@@ -472,6 +480,7 @@ Important inputs:
   - `run-test`, defaulting to `false`
   - `run-browser-test`, defaulting to `false`
   - `playwright-browsers`, defaulting to `chromium`, passed to the CI job
+  - `browser-test-shards`, defaulting to `1`, passed to the CI job
   - `ci-timeout-minutes`, defaulting to `30`, passed to the CI job's `timeout-minutes`
 - Deployment gate: `deployment-enabled`, which skips only upload after CI
 - Upload inputs
