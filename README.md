@@ -303,8 +303,9 @@ disables the step:
 `run-test` defaults to `false` because not every caller declares a `test` script.
 
 `run-browser-test`, also defaulting to `false`, adds two steps after the build: `npx playwright install --with-deps`
-for the space-separated `playwright-browsers`, which default to `chromium`, then `npm run test:browser`. The caller declares `@playwright/test` as a development dependency, and its
-`test:browser` script builds and serves whatever it tests, typically through its Playwright `webServer`.
+for the space-separated `playwright-browsers`, which default to `chromium`, then `npm run test:browser`. The caller
+declares `@playwright/test` as a development dependency, and its `test:browser` script builds and serves whatever it
+tests, typically through its Playwright `webServer`.
 
 Typical caller wrapper:
 
