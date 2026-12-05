@@ -201,7 +201,9 @@ ignored files, such as `.svelte-kit/` or `dist/`, unless a task explicitly requi
 - Never merge a pull request unless the user explicitly instructs you to merge that specific pull request or an
   unambiguous identified set of pull requests. Requests to fix, finish, deploy, publish, investigate, make checks green,
   or continue do not authorize a merge; neither do green checks, review completion, mergeability, or prior authorization
-  for a different pull request. When a pull request is ready without explicit merge authorization, leave it open and
+  for a different pull request. The one standing exception is a pull request that the `coderabbit-pr-review` skill
+  finds fully ready: the owner authorizes its merge in advance, under that skill's readiness gate and every other
+  pre-merge rule here. When a pull request is ready without explicit merge authorization, leave it open and
   report its readiness. The instruction must say **merge** and name the pull request by number or URL. A reply such as
   "go for it," "proceed," or "ship it" does not authorize a merge, even right after the assistant proposes merging a
   specific pull request, and permission to commit or push is not permission to merge. Ask for that instruction when a
