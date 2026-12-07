@@ -302,17 +302,23 @@ disables the step:
 
 `run-test` defaults to `false` because not every caller declares a `test` script.
 
-`run-browser-test`, also defaulting to `false`, adds two steps after the build: `npx playwright install --with-deps`
-for the space-separated `playwright-browsers`, which default to `chromium`, then `npm run test:browser`. The caller
-declares `@playwright/test` as a development dependency, and its `test:browser` script builds and serves whatever it
-tests, typically through its Playwright `webServer`.
+`run-browser-test`, also defaulting to `false`, runs `npm run test:browser` in separate jobs. The caller declares
+`@playwright/test` as a development dependency and commits its `package-lock.json`. The planner reads the exact locked
+release version and pins the corresponding Playwright Ubuntu 24.04 (`noble`) image by digest. The image supplies the
+browser system libraries and these browsers:
+
+- Chromium
+- Firefox
+- WebKit
+
+The workflow installs additional browsers named in `playwright-browsers`. The caller's `test:browser` script builds
+and serves whatever it tests, typically through its Playwright `webServer`.
 
 `browser-test-shards`, from `1` to `10` and defaulting to `1`, splits the browser tests across that many parallel jobs.
-Each job passes `--shard=<n>/<total>` to `npm run test:browser`, so the caller's script forwards extra arguments to
-Playwright. The first job also runs every other check and the build; the others install dependencies and run only their
-share of the browser tests. With more than one shard, the jobs are named `node-package-ci <n>/<total>`, and the caller's
-job succeeds only when every shard does. Sharding lowers wall time at the cost of each extra job repeating checkout,
-install, and the Playwright browser install.
+With multiple shards, each job passes `--shard=<n>/<total>` to `npm run test:browser`, so the caller's script forwards
+extra arguments to Playwright. The `node-package-ci` job runs the other checks directly on the runner. Each
+`browser-test <n>/<total>` job pulls the image, checks out the caller, and installs and builds any local dependencies
+before running its share of the tests. The caller's job succeeds only when every job succeeds.
 
 When `npm run test:browser` fails, the job uploads the caller's `playwright-report` and `test-results` folders as a
 `browser-test-results` artifact, kept for 7 days, so traces and test attachments from the failing run can be
@@ -350,8 +356,8 @@ Important inputs:
   - `run-check`
   - `run-build`
 - `run-test` to run `npm test`, defaulting to `false`
-- `run-browser-test` to run `npm run test:browser` after the build, defaulting to `false`
-- `playwright-browsers`, defaulting to `chromium`, naming the space-separated browsers `run-browser-test` installs
+- `run-browser-test` to run `npm run test:browser` in the matching Playwright image, defaulting to `false`
+- `playwright-browsers`, defaulting to `chromium`, naming space-separated browsers for browser tests
 - `browser-test-shards`, from `1` to `10` and defaulting to `1`, splitting `run-browser-test` across parallel jobs
 - optional `local-dependency-repositories` entries as `owner/repo:path:ref`
 - optional `vite-public-environment` entries as `VITE_NAME=value`; values reach only `npm run build` and must be public
@@ -484,7 +490,7 @@ Important inputs:
   - `run-build`
   - `run-test`, defaulting to `false`
   - `run-browser-test`, defaulting to `false`
-  - `playwright-browsers`, defaulting to `chromium`, passed to the CI job
+  - `playwright-browsers`, defaulting to `chromium`, passed to shared CI to identify any additional browsers to install
   - `browser-test-shards`, defaulting to `1`, passed to the CI job
   - `ci-timeout-minutes`, defaulting to `30`, passed to the CI job's `timeout-minutes`
 - Deployment gate: `deployment-enabled`, which skips only upload after CI
