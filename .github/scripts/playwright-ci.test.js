@@ -43,6 +43,12 @@ test("plans runner checks independently of the browser shards", () => {
   }
 })
 
+test("runs browser tests with the container root user's own home so Firefox can launch", () => {
+  const step = workflow.split("      - name: Run browser tests\n")[1]?.split("\n      - name: ")[0]
+
+  assert.match(step, /\n {10}HOME: \/root\n/)
+})
+
 test("resolves the caller's locked Playwright version to an image pinned by digest", t => {
   const cwd = mkdtempSync(join(tmpdir(), "playwright-ci-"))
   t.after(() => rmSync(cwd, { recursive: true, force: true }))

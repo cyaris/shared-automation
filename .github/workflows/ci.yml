@@ -364,6 +364,8 @@ jobs:
         env:
           BROWSER_TEST_SHARD: ${{ matrix.shard }}
           BROWSER_TEST_SHARDS: ${{ inputs['browser-test-shards'] }}
+          # Firefox refuses to start as the container's root user while HOME is the runner's mounted /github/home.
+          HOME: /root
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: |
           set -euo pipefail
