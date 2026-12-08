@@ -30,6 +30,9 @@ reviews:
       instructions: |
         Focus on changes introduced by the pull request.
 
+        A pull request from `dev` to `main` promotes every commit on `dev`, not only the work for its linked issues.
+        Judge its scope against the pull request description and the promoted commits.
+
         Prioritize:
         - Incorrect behavior and likely runtime bugs
         - Security vulnerabilities
@@ -73,6 +76,8 @@ reviews:
         - Production-file or CloudFront invalidation behavior that runs on nonproduction branches, accepts unsafe paths, or omits required OIDC permissions
         - Release reconciliation that mishandles explicit SHAs or existing legacy tags without a leading v
 
+        Callers commit npm lockfile version 3. Do not suggest compatibility with older lockfile formats.
+
     - path: "**/.github/actions/**"
       instructions: |
         Check for:
@@ -90,7 +95,19 @@ reviews:
         - Release context, planning, summary, and apply stages that disagree on their JSON contracts or commit ordering
         - Explicit release SHAs, existing releases, legacy tag formats, or update-existing behavior that select or mutate the wrong release
         - GitHub API pagination, nullable fields, subprocess failures, or malformed tool output that is silently treated as success
-        - Behavior changes without matching focused tests for the affected release-reconciliation stage
+        - Behavior changes without matching focused tests for the affected script or release-reconciliation stage
+        - Workspace setup that leaves the AGENTS.md symlink, CLAUDE.md, .agents-root, or Codex config wiring incomplete
+        - Tests that extract workflow steps or scripts from YAML by name or indentation and would pass vacuously or break silently when a step is renamed or reindented
+        - Shell executed from tests that depends on GNU-only or macOS-only tools without a fallback
+
+    - path: "{WORKSPACE_AGENTS.md,agents/**/*.md}"
+      instructions: |
+        These files are agent instructions that every repository in the workspace follows. Check for:
+        - Rules that contradict another rule in WORKSPACE_AGENTS.md or agents/
+        - Authorization or exception wording that is ambiguous or broader than stated, such as a merge, push, or deploy permission that could apply beyond its intended case
+        - A rule restated or paraphrased in more than one place instead of owned by one section
+        - Rules that name skills, scripts, workflows, inputs, or files that do not exist or are described inaccurately
+        - Instructions that describe migration history or planned work rather than current requirements
 
     - path: "**/*.{md,markdown}"
       instructions: |
