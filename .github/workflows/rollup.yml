@@ -137,12 +137,12 @@ on:
         type: boolean
         default: false
       run-browser-test:
-        description: Install the playwright-browsers and run npm run test:browser during CI.
+        description: Run npm run test:browser during CI in the matching Playwright image.
         required: false
         type: boolean
         default: false
       playwright-browsers:
-        description: Space-separated Playwright browsers that run-browser-test installs.
+        description: Space-separated Playwright browsers. The image already supplies Chromium, Firefox, and WebKit.
         required: false
         type: string
         default: chromium

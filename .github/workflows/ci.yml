@@ -59,12 +59,12 @@ on:
         type: boolean
         default: false
       run-browser-test:
-        description: Install the playwright-browsers and run npm run test:browser.
+        description: Run npm run test:browser in the matching Playwright image.
         required: false
         type: boolean
         default: false
       playwright-browsers:
-        description: Space-separated Playwright browsers that run-browser-test installs.
+        description: Space-separated Playwright browsers. The image already supplies Chromium, Firefox, and WebKit.
         required: false
         type: string
         default: chromium
@@ -98,32 +98,8 @@ jobs:
   plan-browser-test-shards:
     runs-on: ubuntu-latest
     outputs:
+      image: ${{ steps.image.outputs.image }}
       shards: ${{ steps.plan.outputs.shards }}
-
-    steps:
-      - name: Plan browser-test shards
-        id: plan
-        env:
-          BROWSER_TEST_SHARDS: ${{ inputs['browser-test-shards'] }}
-        run: |
-          set -euo pipefail
-
-          if [[ ! "$BROWSER_TEST_SHARDS" =~ ^([1-9]|10)$ ]]; then
-            printf "browser-test-shards must be a whole number from 1 to 10, not %s.\n" "$BROWSER_TEST_SHARDS" >&2
-            exit 1
-          fi
-
-          printf "shards=[%s]\n" "$(seq -s, 1 "$BROWSER_TEST_SHARDS")" >> "$GITHUB_OUTPUT"
-
-  node-package-ci:
-    needs: plan-browser-test-shards
-    name: ${{ inputs['browser-test-shards'] > 1 && format('node-package-ci {0}/{1}', matrix.shard, inputs['browser-test-shards']) || 'node-package-ci' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: ${{ inputs['timeout-minutes'] }}
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: ${{ fromJSON(needs.plan-browser-test-shards.outputs.shards) }}
 
     steps:
       - name: Validate manual dispatcher
@@ -136,6 +112,72 @@ jobs:
           printf "Manual dispatch is restricted to %s.\n" "$ALLOWED_DISPATCH_ACTOR" >&2
           exit 1
 
+      - name: Plan browser-test shards
+        id: plan
+        env:
+          BROWSER_TEST_SHARDS: ${{ inputs['browser-test-shards'] }}
+          RUN_BROWSER_TEST: ${{ inputs.run-browser-test }}
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$BROWSER_TEST_SHARDS" =~ ^([1-9]|10)$ ]]; then
+            printf "browser-test-shards must be a whole number from 1 to 10, not %s.\n" "$BROWSER_TEST_SHARDS" >&2
+            exit 1
+          fi
+
+          # Shard zero runs the standard checks directly on the runner.
+          if [[ "$RUN_BROWSER_TEST" == true ]]; then
+            printf "shards=[%s]\n" "$(seq 0 "$BROWSER_TEST_SHARDS" | paste -sd , -)" >> "$GITHUB_OUTPUT"
+          else
+            printf "shards=[0]\n" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout caller lockfile
+        if: inputs.run-browser-test
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Resolve Playwright image
+        if: inputs.run-browser-test
+        id: image
+        working-directory: ${{ inputs.working-directory }}
+        run: |
+          set -euo pipefail
+
+          version="$(node -e "process.stdout.write(JSON.stringify(require('./package-lock.json').packages?.['node_modules/@playwright/test']?.version ?? null))")"
+          if [[ ! "$version" =~ ^\"[0-9]+\.[0-9]+\.[0-9]+\"$ ]]; then
+            printf "package-lock.json must lock @playwright/test to a released version for browser tests.\n" >&2
+            exit 1
+          fi
+
+          image=mcr.microsoft.com/playwright
+          tag="v${version//\"/}-noble"
+          manifest="$(mktemp)"
+          trap 'rm -f "$manifest"' EXIT
+
+          curl --fail --silent --show-error --max-time 30 --retry 2 --output "$manifest" \
+            --header 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://mcr.microsoft.com/v2/playwright/manifests/$tag"
+          digest="$(sha256sum < "$manifest")"
+          printf 'image=%s:%s@sha256:%s\n' "$image" "$tag" "${digest%% *}" >> "$GITHUB_OUTPUT"
+
+  node-package-ci:
+    needs: plan-browser-test-shards
+    name: ${{ matrix.shard == 0 && 'node-package-ci' || format('browser-test {0}/{1}', matrix.shard, inputs['browser-test-shards']) }}
+    runs-on: ubuntu-latest
+    # The planner hashes the exact manifest bytes from the official Microsoft registry before any shard starts.
+    container: ${{ matrix.shard != 0 && needs.plan-browser-test-shards.outputs.image || '' }} # zizmor: ignore[unpinned-images]
+    defaults:
+      run:
+        shell: bash
+    timeout-minutes: ${{ inputs['timeout-minutes'] }}
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.plan-browser-test-shards.outputs.shards) }}
+
+    steps:
       - name: Checkout caller repository
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -143,7 +185,7 @@ jobs:
           persist-credentials: false
 
       - name: Checkout shared automation
-        if: inputs.run-build && inputs.vite-public-environment != '' && matrix.shard == 1
+        if: inputs.run-build && inputs.vite-public-environment != '' && matrix.shard == 0
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: ${{ inputs.shared-automation-repository }}
@@ -253,27 +295,27 @@ jobs:
         run: npm ci
 
       - name: Check formatting
-        if: inputs.run-format && matrix.shard == 1
+        if: inputs.run-format && matrix.shard == 0
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm run format:check
 
       - name: Lint
-        if: inputs.run-lint && matrix.shard == 1
+        if: inputs.run-lint && matrix.shard == 0
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm run lint
 
       - name: Check package
-        if: inputs.run-check && matrix.shard == 1
+        if: inputs.run-check && matrix.shard == 0
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm run check
 
       - name: Run tests
-        if: inputs.run-test && matrix.shard == 1
+        if: inputs.run-test && matrix.shard == 0
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: npm test
 
       - name: Build
-        if: inputs.run-build && matrix.shard == 1
+        if: inputs.run-build && matrix.shard == 0
         env:
           VITE_ENVIRONMENT_PARSER: ${{ github.workspace }}/.shared-automation-parser/.github/scripts/parse-vite-environment.js
           VITE_PUBLIC_ENVIRONMENT: ${{ inputs.vite-public-environment }}
@@ -294,8 +336,8 @@ jobs:
 
           npm run build
 
-      - name: Install Playwright browsers
-        if: inputs.run-browser-test
+      - name: Install browsers outside the Playwright image
+        if: matrix.shard != 0
         env:
           PLAYWRIGHT_BROWSERS: ${{ inputs.playwright-browsers }}
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
@@ -303,14 +345,27 @@ jobs:
           set -euo pipefail
 
           read -ra browsers <<< "$PLAYWRIGHT_BROWSERS"
-          npx playwright install --with-deps "${browsers[@]}"
+          additional_browsers=()
+
+          for browser in "${browsers[@]}"; do
+            case "$browser" in
+              chromium|firefox|webkit) ;;
+              *) additional_browsers+=("$browser") ;;
+            esac
+          done
+
+          if (( ${#additional_browsers[@]} > 0 )); then
+            npx --no-install playwright install -- "${additional_browsers[@]}"
+          fi
 
       - name: Run browser tests
         id: browser-tests
-        if: inputs.run-browser-test
+        if: matrix.shard != 0
         env:
           BROWSER_TEST_SHARD: ${{ matrix.shard }}
           BROWSER_TEST_SHARDS: ${{ inputs['browser-test-shards'] }}
+          # Firefox refuses to start as the container's root user while HOME is the runner's mounted /github/home.
+          HOME: /root
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
         run: |
           set -euo pipefail
