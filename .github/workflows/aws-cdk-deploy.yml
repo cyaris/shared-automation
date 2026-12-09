@@ -24,6 +24,11 @@ on:
         required: false
         type: string
         default: ""
+      deploy-parameters:
+        description: Optional CloudFormation parameters, one nonempty Name=value per line.
+        required: false
+        type: string
+        default: ""
       install-root-dependencies:
         description: Run npm ci at the caller's repository root too, for a stack that bundles code from outside its package.
         required: false
@@ -290,9 +295,23 @@ jobs:
 
       - name: Deploy infrastructure
         env:
+          DEPLOY_PARAMETERS: ${{ inputs.deploy-parameters }}
           STACK_NAME: ${{ inputs.stack-name }}
         working-directory: ${{ github.event.repository.name }}/${{ inputs.working-directory }}
-        run: npx cdk deploy "$STACK_NAME" --require-approval never
+        run: |
+          set -euo pipefail
+
+          deploy_args=("$STACK_NAME" --require-approval never)
+          while IFS= read -r parameter; do
+            [[ -z "$parameter" ]] && continue
+            if [[ ! "$parameter" =~ ^[A-Za-z][A-Za-z0-9]*=.+$ ]]; then
+              printf 'Expected a nonempty CloudFormation Name=value deployment parameter.\n' >&2
+              exit 1
+            fi
+            deploy_args+=(--parameters "$parameter")
+          done <<< "$DEPLOY_PARAMETERS"
+
+          npx cdk deploy "${deploy_args[@]}"
 
       - id: deployed
         name: Record deployment
