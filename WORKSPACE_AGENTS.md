@@ -315,8 +315,9 @@ ignored files, such as `.svelte-kit/` or `dist/`, unless a task explicitly requi
 - When a Rollup caller needs a temporary deployment-readiness gate, pass the shared `deployment-enabled` input. Keep the
   caller job active so shared CI still runs, and apply the gate only to the shared upload job.
 - Do not trigger GitHub Actions workflows from pull-request events. `auto-create-dev-pr` is the only workflow that runs
-  automatically on `dev` pushes; run pre-merge CI, build, Pages, and workflow-validation checks on `dev` through manual
-  dispatch, and retain production-branch push checks after merge.
+  automatically on `dev` pushes. Run pre-merge CI, build, Pages, and workflow-validation checks locally at the `dev`
+  head rather than dispatching them, because GitHub Actions minutes are capped with no paid overage; dispatch one only
+  for a check that cannot run locally, and retain production-branch push checks after merge.
 
 ### Dependency Automation
 
