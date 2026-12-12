@@ -106,6 +106,7 @@ The workflow accepts these inputs:
 - required `aws-region`
 - optional `aws-role-to-assume` for OIDC authentication
 - optional `deploy-on-changes-to`, which deploys only when that path changed as described above; empty always deploys
+- optional `deploy-parameters`, one nonempty CloudFormation `Name=value` per line, passed only to `cdk deploy`
 - `install-root-dependencies`, defaulting to `false`, which also runs `npm ci` at the caller's repository root for a
   stack that bundles code from outside its package
 - optional `local-dependency-repositories`, newline-separated `owner/repo:path:ref` specs, each cloned beside the caller
